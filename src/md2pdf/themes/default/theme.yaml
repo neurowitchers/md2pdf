@@ -15,10 +15,14 @@ palette:
   light:     "E8EEF5"   # tint for blocks / callouts
   grey:      "555555"   # captions / footer
 
-# Font family: a safe default sans with a Helvetica fallback.
+# Font family: open fonts only (available on Linux and Windows). The first
+# installed one wins; if none is found XeLaTeX keeps its default.
 font:
   sans: "Latin Modern Sans"
-  fallback: "Helvetica"
+  fallbacks:
+    - "TeX Gyre Heros"
+    - "Liberation Sans"
+    - "DejaVu Sans"
 
 # No logos in the neutral theme (the loop renders nothing).
 logos: []

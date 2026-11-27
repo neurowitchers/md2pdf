@@ -26,8 +26,34 @@ platform-appropriate suffix (`.exe` on Windows, extensionless on POSIX) on
 ## Install
 
 ```sh
-uv sync
+uv sync                 # or: uv tool install .
+uv run md2pdf --doctor  # verify the toolchain
 ```
+
+Required external tools: `pandoc` and a XeLaTeX engine (TeX Live or MiKTeX).
+Besides the core LaTeX install, these TeX packages must be present:
+`beamer`, `fontspec`, `unicode-math`, `upquote`, `xcolor`, `graphicx`,
+`amsmath`, `iftex`, `fontsize` (plus whatever an external theme's preamble
+loads, e.g. `tcolorbox`, `framed`, `newunicodechar`).
+
+- Fedora: `sudo dnf install pandoc texlive-xetex texlive-beamer texlive-fontsize texlive-upquote texlive-framed texlive-newunicodechar texlive-tcolorbox texlive-lm texlive-tex-gyre`
+- Debian/Ubuntu: `sudo apt install pandoc texlive-xetex texlive-latex-extra texlive-fonts-recommended`
+- Windows: MiKTeX (enable "install missing packages on the fly") or TeX Live.
+
+`md2pdf --doctor` checks all of the above (binaries, LaTeX packages, fonts,
+`d2`/`mmdr`) and prints install hints; a build also runs the LaTeX package
+check up front and lists *all* missing files at once.
+
+### Fonts
+
+The bundled `default` theme uses only open fonts, tried in order: Latin Modern
+Sans, TeX Gyre Heros (both ship with TeX Live and MiKTeX), Liberation Sans,
+DejaVu Sans. The first installed one is used (reported in the XeLaTeX log as
+`md2pdf: sans font: ...`); if none is found XeLaTeX keeps its default instead
+of failing. Custom themes can list `font.sans` plus a `font.fallbacks` list
+and use the `\trysansfont{Name}` macro (defined by the default preamble) for
+the same behaviour; avoid proprietary fonts such as Arial or Helvetica as the
+only choice.
 
 ## Usage
 
@@ -47,10 +73,13 @@ Flags:
 - `--theme-dir PATH` — an external theme directory (see *Writing a theme*).
 - `--version` — print the version and exit.
 
+- `--doctor` — check the toolchain and exit (no input needed).
+
 On a pandoc/xelatex failure the engine preserves the intermediate build
-artifacts (`body.md`, `preamble.tex`, frame `.tex`) in a diagnostic directory
-and prints their paths to stderr, so XeLaTeX line numbers are inspectable
-without re-running with `--keep-tex`.
+artifacts (`body.md`, `preamble.tex`, frame `.tex`), the generated `build.tex`
+and the full XeLaTeX `build.log` in a diagnostic directory under the system
+temp dir (never beside the source), and prints its path plus the first
+LaTeX/font error to stderr.
 
 ### Theme selection and precedence
 

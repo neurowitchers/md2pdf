@@ -262,11 +262,21 @@ def test_forced_failure_preserves_diagnostics(tmp_path, capsys):
     with pytest.raises(SystemExit):
         engine.build(md, out_pdf, theme_name="default")
     err = capsys.readouterr().err
-    diag_dir = tmp_path / "deck_build_diagnostics"
-    assert diag_dir.is_dir()
-    for name in ("body.md", "preamble.tex", "before.tex", "after.tex"):
-        assert (diag_dir / name).is_file()
-    assert str(diag_dir) in err
+    import re
+    import shutil
+
+    m = re.search(r"preserved for inspection in: (\S+)", err)
+    assert m, err
+    diag_dir = Path(m.group(1))
+    try:
+        assert diag_dir.is_dir()
+        assert tmp_path not in diag_dir.parents  # not beside the source
+        for name in ("body.md", "preamble.tex", "before.tex", "after.tex",
+                     "build.log"):
+            assert (diag_dir / name).is_file()
+        assert "first error:" in err
+    finally:
+        shutil.rmtree(diag_dir, ignore_errors=True)
 
 
 

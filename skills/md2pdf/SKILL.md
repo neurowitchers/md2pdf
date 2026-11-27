@@ -7,13 +7,27 @@ description: Create, edit, render, theme, and troubleshoot Markdown slide decks 
 
 Use this skill to produce PDF slide decks from Markdown with the repository's `md2pdf` CLI. Follow the existing deck's front matter and theme unless the task asks to change them. Consult [README.md](../../README.md) for the complete supported format and constraints; use the maintained reference decks in [examples/default-demo.md](../../examples/default-demo.md), [examples/picture-demo.md](../../examples/picture-demo.md), [examples/diagram-demo.md](../../examples/diagram-demo.md), and [examples/two-column-demo.md](../../examples/two-column-demo.md) rather than creating a parallel example.
 
-## Prerequisites
+## Prerequisites and setup (doctoring)
 
-- Run this repository with Python 3.13+ and `uv` (`uv sync`).
-- Producing a PDF requires `pandoc` and a XeLaTeX engine (TeX Live or MiKTeX) on `PATH`.
+- Run this repository with Python 3.13+ and `uv` (`uv sync`), or install the CLI with `uv tool install .` (then call `md2pdf` directly instead of `uv run md2pdf`).
+- Producing a PDF requires `pandoc` and a XeLaTeX engine (TeX Live or MiKTeX) on `PATH`, plus LaTeX packages: `beamer`, `fontspec`, `unicode-math`, `upquote`, `xcolor`, `graphicx`, `amsmath`, `iftex`, `fontsize`, and whatever an external theme's preamble loads (commonly `tcolorbox`, `framed`, `newunicodechar`).
 - Diagram-only requirements: `d2` for `d2` fences and `mmdr` for `mermaid` fences. The tool locates binaries on `PATH` and in `~/go/bin` and `~/.cargo/bin`.
 
+**Before the first render on a machine, or whenever a build fails for an environment reason, run the doctor:**
+
+```sh
+uv run md2pdf --doctor
+```
+
+It reports pandoc/xelatex/kpsewhich, every required LaTeX file, fonts visible to XeLaTeX, and `d2`/`mmdr`, with install hints; exit code 1 means PDFs cannot be built yet. Fix everything marked `FAIL` (do not work around by editing themes), then re-run it.
+
+Typical installs: Fedora `sudo dnf install pandoc texlive-xetex texlive-beamer texlive-fontsize texlive-upquote texlive-framed texlive-newunicodechar texlive-tcolorbox texlive-lm texlive-tex-gyre`; Debian/Ubuntu `sudo apt install pandoc texlive-xetex texlive-latex-extra texlive-fonts-recommended`; Windows: MiKTeX with on-the-fly package install, or TeX Live. A build also checks LaTeX packages up front and lists all missing files at once, so install them all in one go.
+
 If a required external binary is missing, report it clearly rather than attempting to substitute another renderer. In particular, Mermaid diagrams use `mmdr`, not `mmdc`.
+
+### Fonts
+
+Use only open fonts available on both Linux and Windows. The bundled `default` theme tries Latin Modern Sans, TeX Gyre Heros, Liberation Sans, then DejaVu Sans, and falls back to XeLaTeX's default rather than failing. When authoring or fixing a theme, do not use Arial/Helvetica as the sole choice (a missing font is a fatal XeLaTeX error); list `font.sans` plus `font.fallbacks` in `theme.yaml` and select with `\trysansfont{...}` as in the default preamble.
 
 ## Recommended workflow
 
@@ -160,7 +174,9 @@ assets/  # optional logo/image files
 
 ## Troubleshooting
 
-- If Pandoc or XeLaTeX fails, md2pdf preserves diagnostic artifacts (`body.md`, `preamble.tex`, and frame `.tex` files) in a diagnostic directory and writes their paths to stderr. Read the reported files and fix the cited source/template issue instead of guessing.
+- If Pandoc or XeLaTeX fails, md2pdf prints the first LaTeX/font error and preserves diagnostics in a directory under the system temp dir (not beside the deck): `body.md`, `preamble.tex`, `before.tex`, `after.tex`, `build.tex`, and the full XeLaTeX `build.log`. Read the reported `first error:` line and the log instead of guessing or re-running with grep.
+- "required LaTeX files are missing" or `File 'x.sty' not found`: install the listed packages (see setup above) and run `md2pdf --doctor`.
+- `The font "X" cannot be found`: the theme names a font that is not installed; use the open-font chain above or install the font.
 - If a theme is rejected, verify its required files, valid YAML, compilable templates, required front-matter keys, and requested font scale.
 - If images or logos fail to resolve, first check that paths are relative to the deck/theme as expected and that the files exist. Theme assets are included in both Pandoc's resource path and LaTeX's graphic path.
 - If a bundled theme name is unknown, use one of the bundled names (currently `default`) or supply a valid `--theme-dir`.

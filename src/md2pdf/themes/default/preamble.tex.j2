@@ -1,6 +1,6 @@
 % =====================================================================
 % md2pdf default theme — neutral, brand-free Beamer preamble.
-% Generic palette, a safe default sans font with a Helvetica fallback, and
+% Generic palette, an open-font sans chain, and
 % no logos. Rendered from theme.yaml via Jinja2 (values pre-escaped in the
 % context; no per-token escape filter needed).
 % =====================================================================
@@ -10,9 +10,24 @@
 \usepackage{tikz}
 \setbeamertemplate{navigation symbols}{}   % no nav clutter
 
-% ---- Fonts: safe default sans via fontspec (xelatex, Unicode-native) --
+% ---- Fonts: open fonts only, first installed one wins ----------------
+% Chain (theme.yaml font.sans, then font.fallbacks): Latin Modern / TeX Gyre
+% ship with both TeX Live and MiKTeX; Liberation / DejaVu are common on
+% Linux and Windows. If none is found XeLaTeX keeps its default (Latin
+% Modern) rather than failing. The chosen font is written to the build log.
 \usepackage{fontspec}
-\IfFontExistsTF{{ '{' }}{{ font.sans }}{{ '}' }}{\setsansfont{{ '{' }}{{ font.sans }}{{ '}' }}}{\setsansfont{{ '{' }}{{ font.fallback }}{{ '}' }}}
+\newif\ifmdfontfound
+\newcommand{\trysansfont}[1]{%
+  \ifmdfontfound\else
+    \IfFontExistsTF{#1}{\setsansfont{#1}\typeout{md2pdf: sans font: #1}\mdfontfoundtrue}{}%
+  \fi}
+\trysansfont{{ '{' }}{{ font.sans }}{{ '}' }}
+<% for f in font.get('fallbacks', []) -%>
+\trysansfont{{ '{' }}{{ f }}{{ '}' }}
+<% endfor -%>
+<% if font.get('fallback') -%>
+\trysansfont{{ '{' }}{{ font.fallback }}{{ '}' }}
+<% endif -%>
 \renewcommand{\familydefault}{\sfdefault}
 
 % ---- Unicode fallbacks: superscripts, arrows, dashes -----------------

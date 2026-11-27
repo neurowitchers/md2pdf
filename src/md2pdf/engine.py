@@ -250,12 +250,13 @@ def _graphicspath(dirs: list[Path]) -> str:
 def _preserve_diagnostics(artifacts: dict[str, Path], output: Path) -> Path:
     """Copy intermediate build artifacts to a persistent diagnostic dir (E4).
 
-    Returns the diagnostic directory path. Robust to missing artifacts.
+    The directory lives under the system temp dir (never beside the source,
+    so it cannot pollute a git work tree). Returns its path. Robust to
+    missing artifacts.
     """
     import shutil
 
-    diag_dir = output.parent / f"{output.stem}_build_diagnostics"
-    diag_dir.mkdir(parents=True, exist_ok=True)
+    diag_dir = Path(tempfile.mkdtemp(prefix=f"{output.stem}_build_diagnostics_"))
     for name, src in artifacts.items():
         try:
             if src is not None and Path(src).is_file():
@@ -263,6 +264,48 @@ def _preserve_diagnostics(artifacts: dict[str, Path], output: Path) -> Path:
         except OSError:  # pragma: no cover - best-effort diagnostics
             pass
     return diag_dir
+
+
+def _report_failure(
+    proc: "subprocess.CompletedProcess[bytes]",
+    cmd: list[str],
+    artifacts: dict[str, Path],
+    output: Path,
+    cwd: Path,
+) -> str:
+    """Report a pandoc/xelatex failure; return a one-line cause summary.
+
+    Echoes the tool output, preserves artifacts, re-runs xelatex on the
+    generated ``.tex`` to keep a full ``build.log`` in the diagnostic dir, and
+    extracts the first real LaTeX/font error so users need not grep.
+    """
+    from . import doctor
+
+    out = (proc.stdout or b"").decode("utf-8", "replace")
+    err = (proc.stderr or b"").decode("utf-8", "replace")
+    sys.stderr.write(out + "\n" + err + "\n")
+    diag = _preserve_diagnostics(artifacts, output)
+
+    log_text = ""
+    tex = diag / "build.tex"
+    tex_cmd = cmd[: cmd.index("-o")] + ["-o", str(tex)]
+    try:
+        r = subprocess.run(tex_cmd, cwd=str(cwd), capture_output=True)
+        if r.returncode == 0:
+            log = doctor.run_xelatex_log(tex, cwd, diag)
+            if log is not None:
+                log_text = log.read_text(encoding="utf-8", errors="replace")
+    except OSError:  # pragma: no cover - best-effort diagnostics
+        pass
+
+    cause = doctor.first_error(log_text, out, err)
+    sys.stderr.write(f"ERROR: build artifacts preserved for inspection in: {diag}\n")
+    if log_text:
+        sys.stderr.write(f"ERROR: full XeLaTeX log: {diag / 'build.log'}\n")
+    if cause:
+        sys.stderr.write(f"ERROR: first error: {cause}\n")
+    sys.stderr.write("Hint: run `md2pdf --doctor` to check the toolchain.\n")
+    return f" ({cause})" if cause else ""
 
 
 def build(
@@ -353,6 +396,21 @@ def build(
 
         output.parent.mkdir(parents=True, exist_ok=True)
 
+        artifacts = {
+            "body.md": body_file,
+            "preamble.tex": pre_file,
+            "before.tex": before_file,
+            "after.tex": after_file,
+        }
+
+        # Preflight: report ALL missing LaTeX files at once (xelatex would
+        # stop at the first) with install hints.
+        from . import doctor
+
+        problem = doctor.preflight(preamble_full, title_tex, thankyou_tex)
+        if problem:
+            raise SystemExit(problem)
+
         cmd = [
             "pandoc",
             str(body_file),
@@ -379,45 +437,16 @@ def build(
                 tex_cmd, cwd=str(md_path.parent), capture_output=True
             )
             if proc.returncode != 0:
-                out = (proc.stdout or b"").decode("utf-8", "replace")
-                err = (proc.stderr or b"").decode("utf-8", "replace")
-                sys.stderr.write(out + "\n" + err + "\n")
-                diag = _preserve_diagnostics(
-                    {
-                        "body.md": body_file,
-                        "preamble.tex": pre_file,
-                        "before.tex": before_file,
-                        "after.tex": after_file,
-                    },
-                    output,
-                )
-                sys.stderr.write(
-                    f"ERROR: build artifacts preserved for inspection in: {diag}\n"
-                )
+                note = _report_failure(proc, tex_cmd, artifacts, output, md_path.parent)
                 raise SystemExit(
                     f"pandoc/xelatex failed (exit {proc.returncode}) while "
-                    f"generating the intermediate .tex"
+                    f"generating the intermediate .tex{note}"
                 )
             print(f"kept intermediate TeX: {tex_out}")
 
         proc = subprocess.run(cmd, cwd=str(md_path.parent), capture_output=True)
         if proc.returncode != 0:
-            out = (proc.stdout or b"").decode("utf-8", "replace")
-            err = (proc.stderr or b"").decode("utf-8", "replace")
-            sys.stderr.write(out + "\n" + err + "\n")
-            # Preserve intermediate artifacts for inspection (critique E4).
-            diag = _preserve_diagnostics(
-                {
-                    "body.md": body_file,
-                    "preamble.tex": pre_file,
-                    "before.tex": before_file,
-                    "after.tex": after_file,
-                },
-                output,
-            )
-            sys.stderr.write(
-                f"ERROR: build artifacts preserved for inspection in: {diag}\n"
-            )
-            raise SystemExit(f"pandoc/xelatex failed (exit {proc.returncode})")
+            note = _report_failure(proc, cmd, artifacts, output, md_path.parent)
+            raise SystemExit(f"pandoc/xelatex failed (exit {proc.returncode}){note}")
 
     return output

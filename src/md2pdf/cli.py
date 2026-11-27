@@ -1,7 +1,7 @@
 """Command-line interface for md2pdf.
 
 Defines the full argparse surface (``input``, ``--output``, ``--keep-tex``,
-``--theme``, ``--theme-dir``, ``--version``) and wires theme resolution to the
+``--theme``, ``--theme-dir``, ``--doctor``, ``--version``) and wires theme resolution to the
 engine ``build()``.
 
 Theme resolution precedence:
@@ -43,6 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "input",
         type=Path,
+        nargs="?",
         help="Input Markdown deck (.md) with optional YAML front-matter.",
     )
     parser.add_argument(
@@ -80,6 +81,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--doctor",
+        action="store_true",
+        help=(
+            "Check the toolchain (pandoc, xelatex, LaTeX packages, fonts, "
+            "d2/mmdr), print install hints, and exit."
+        ),
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {_resolve_version()}",
@@ -91,6 +100,13 @@ def main(argv=None) -> int:
     """CLI entry point. Returns a process exit code."""
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.doctor:
+        from .doctor import run_doctor
+
+        return run_doctor()
+    if args.input is None:
+        parser.error("the following arguments are required: input")
 
     # Resolve the theme with precedence --theme-dir > --theme > front-matter >
     # default. An external --theme-dir short-circuits the bundled
